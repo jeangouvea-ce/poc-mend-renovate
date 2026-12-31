@@ -23,7 +23,7 @@
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "lodash": "4.17.20",
+    "lodash": "4.18.1",
     "minimist": "1.2.5",
     "rolldown": "1.5.1",
     "typescript": "5.9.3"
