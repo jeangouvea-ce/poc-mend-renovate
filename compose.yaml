@@ -1,0 +1,20 @@
+# Produção. Os segredos vêm do .env do servidor, que nunca entra no git nem na imagem.
+services:
+  app:
+    image: ${IMAGE:?defina IMAGE}
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 8080
+    # Só a própria máquina alcança a porta. O HTTPS e o acesso externo ficam no nginx.
+    ports: ['127.0.0.1:${APP_PORT:-8080}:8080']
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 100
+    mem_limit: 256m
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '5' }

@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { IncomingMessage, ServerResponse } from 'node:http';
+import { Socket } from 'node:net';
+import { createApp } from '../src/server/app.ts';
+
+test('CRUD local e controle de acesso',async ()=>{
+  const config={origin:'',password:randomUUID()};
+  config.origin='http://127.0.0.1:8080';
+  const handler=createApp(config,':memory:');
+  let cookie='';
+  const call=(method='GET',url='tasks',data?:unknown,origin=config.origin)=>new Promise<Response>(resolve=>{
+    const req=new IncomingMessage(new Socket());
+    req.method=method;
+    req.url='/api/'+url;
+    req.headers={host:'127.0.0.1:8080',cookie,origin,'content-type':'application/json'};
+    if(data) req.push(Buffer.from(JSON.stringify(data)));
+    req.push(null);
+    req.complete=true;
+    const res=new ServerResponse(req);
+    res.end=((body:string)=>{
+      resolve(new Response(body,{status:res.statusCode,headers:res.getHeaders() as Record<string,string>}));
+      return res;
+    }) as typeof res.end;
+    handler(req,res);
+  });
+  assert.equal((await call()).status,401);
+  assert.equal((await call('POST','login',{password:randomUUID()})).status,401);
+  const login=await call('POST','login',{password:config.password});
+  const header=login.headers.get('set-cookie')!;
+  assert.match(header,/HttpOnly; SameSite=Strict/);
+  cookie=header.split(';')[0]!;
+  const task={title:"Ler 'manual'",done:false};
+  assert.equal((await call('POST','tasks',task,'https://example.org')).status,403);
+  assert.equal((await call('POST','tasks',{...task,title:' '})).status,400);
+  assert.equal((await call('POST','tasks',{...task,owner:2})).status,400);
+  assert.equal((await call('POST','tasks',task)).status,201);
+  assert.deepEqual(await (await call()).json(),[{id:1,...task}]);
+  const updated={title:'Revisado',done:true};
+  assert.equal((await call('PUT','tasks/1',updated)).status,200);
+  assert.deepEqual(await (await call()).json(),[{id:1,...updated}]);
+  assert.equal((await call('PATCH','tasks/1',{done:false})).status,200);
+  assert.deepEqual(await (await call()).json(),[{id:1,title:updated.title,done:false}]);
+  assert.equal((await call('PATCH','tasks/1',{title:'Outra aba'})).status,200);
+  assert.deepEqual(await (await call()).json(),[{id:1,title:'Outra aba',done:false}]);
+  assert.equal((await call('PATCH','tasks/1',{owner:2})).status,400);
+  assert.equal((await call('DELETE','tasks/1')).status,200);
+  assert.equal((await call('DELETE','tasks/1')).status,404);
+  assert.deepEqual(await (await call()).json(),[]);
+  await call('POST','logout');
+  assert.equal((await call()).status,401);
+});
